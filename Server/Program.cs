@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
+using Serilog.Events;
 using Server.Services;
 using Server.Settings;
 
@@ -11,6 +12,13 @@ var builder = new ConfigurationBuilder()
     .AddEnvironmentVariables()
     .Build();
 
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File(Directory.GetCurrentDirectory() + "/logs/Log.txt")
+    .CreateLogger();
+
 var host = new HostBuilder()
     .ConfigureAppConfiguration(x =>
     {
@@ -18,7 +26,7 @@ var host = new HostBuilder()
     })
     .ConfigureLogging(x =>
     {
-        x.AddSerilog(Log.Logger);
+        x.AddSerilog();
     })
     .ConfigureServices(services =>
     {
