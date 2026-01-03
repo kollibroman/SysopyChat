@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Server.Settings;
+using Server.Handlers;
+using Shared.Models;
+using Shared.Settings;
 
 namespace Server.Services;
 
@@ -14,13 +17,15 @@ public class StartupService : IHostedService
     private readonly ILogger<StartupService> _logger;
     private readonly IConfiguration _config;
     private readonly IOptions<ServerSettings> _serverSettings;
+    private readonly ConnectionsHandler  _connectionsHandler;
     private TcpListener? _server;
 
-    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings)
+    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, ConnectionsHandler connectionsHandler)
     {
         _logger = logger;
         _config = config;
         _serverSettings = serverSettings;
+        _connectionsHandler = connectionsHandler;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -69,15 +74,32 @@ public class StartupService : IHostedService
                 var data = Encoding.ASCII.GetString(bytes, 0, i);
                 _logger.LogInformation("{Data}: Sent {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
 
-                var str = "My device";
-                var reply = Encoding.ASCII.GetBytes(str);
+                var deserializedData = JsonSerializer.Deserialize<MessageModel>(data);
+                
+                _connectionsHandler.Connections.Add(new ConnectionsHandler.Connection
+                {
+                    Id = Guid.NewGuid(),
+                    Port = deserializedData.SourcePort
+                });
+                
+                var message = new MessageModel
+                {
+                    Id = Guid.NewGuid(),
+                    Text = "GOY CHAT CONNECTED",
+                    SourcePort = _serverSettings.Value.Port,
+                    DestinationPort = deserializedData.SourcePort
+                };
+
+                var serializedString = JsonSerializer.Serialize(message);
+                    
+                var reply = Encoding.ASCII.GetBytes(serializedString);
                 stream.WriteAsync(reply, 0, reply.Length);
-                _logger.LogInformation("{Str}: Sent {CurrentManagedThreadId}", str, Environment.CurrentManagedThreadId);
+                _logger.LogInformation("{Str}: Sent {CurrentManagedThreadId}", serializedString, Environment.CurrentManagedThreadId);
             }
         }
         catch (Exception ex)
         {
-             _logger.LogInformation($"Exception: {ex.Message}");
+             _logger.LogInformation("Exception: {ExMessage}", ex.Message);
              client.Close();
         }
     }

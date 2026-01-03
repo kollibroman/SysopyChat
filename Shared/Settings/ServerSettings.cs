@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Server.Settings;
+namespace Shared.Settings;
 
 public sealed class ServerSettings
 {

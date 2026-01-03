@@ -3,8 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 using Serilog.Events;
+using Server.Handlers;
 using Server.Services;
-using Server.Settings;
+using Shared.Settings;
 
 var builder = new ConfigurationBuilder()
     .SetBasePath(Directory.GetCurrentDirectory())
@@ -20,10 +21,6 @@ Log.Logger = new LoggerConfiguration()
     .CreateLogger();
 
 var host = new HostBuilder()
-    .ConfigureAppConfiguration(x =>
-    {
-                    
-    })
     .ConfigureLogging(x =>
     {
         x.AddSerilog();
@@ -34,6 +31,8 @@ var host = new HostBuilder()
         
         services.AddSerilog((context, configuration) =>
             configuration.ReadFrom.Configuration(builder));
+
+        services.AddSingleton<ConnectionsHandler>();
         
         services.AddOptions<ServerSettings>()
             .Bind(builder.GetSection("ServerSettings"))
