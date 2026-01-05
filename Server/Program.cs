@@ -1,9 +1,11 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 using Serilog.Events;
 using Server.Handlers;
+using Server.Persistence;
 using Server.Services;
 using Shared.Settings;
 
@@ -29,10 +31,20 @@ var host = new HostBuilder()
     {
         services.AddHostedService<StartupService>();
         
+        var connStr = builder.GetConnectionString("DefaultConnection");
+        
+        services.AddDbContextFactory<ChatDbContext>((sp, options) =>
+        {
+            options.UseSqlite(connStr);
+        });
+        
         services.AddSerilog((context, configuration) =>
             configuration.ReadFrom.Configuration(builder));
 
-        services.AddSingleton<ConnectionsHandler>();
+        services
+            .AddSingleton<MessageHandler>()
+            .AddSingleton<ConnectionService>()
+            .AddSingleton<ConnectionsHandler>();
         
         services.AddOptions<ServerSettings>()
             .Bind(builder.GetSection("ServerSettings"))

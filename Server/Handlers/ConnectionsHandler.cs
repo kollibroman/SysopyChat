@@ -6,7 +6,7 @@ public record ConnectionsHandler
 
     public record Connection
     {
-        public required Guid Id { get; init; }
+        public required int CurrentThreadId { get; init; }
         public required int Port { get; init; }
     }
 }

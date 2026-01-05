@@ -34,28 +34,26 @@ public class StartupService : IHostedService
 
         var message = new MessageModel
         {
-            Id = Guid.NewGuid(),
             SourcePort = _clientSettings.Port,
             DestinationPort = 0,
             Text = "I am connecting my ending to you"
         };
         
         var serializedMessage = JsonSerializer.Serialize(message);
-
         var buffer = Encoding.ASCII.GetBytes(serializedMessage);
         
-        buffer = new byte[1024];
-        var bytesRead = await stream.ReadAsync(buffer, ct);
-        
+        await stream.WriteAsync(buffer, ct);
         ConsoleUtil.ShowPanelWithMessage($"Sent message: {serializedMessage}");
         
-        var response = Encoding.ASCII.GetString(buffer, 0, bytesRead);
+        var readBuffer = new byte[1024];
         
+        var bytesRead = await stream.ReadAsync(readBuffer, ct);
+        
+        var response = Encoding.ASCII.GetString(readBuffer, 0, bytesRead);
         var deserializedResponse = JsonSerializer.Deserialize<MessageModel>(response);
         
-        ConsoleUtil.ShowPanelWithMessage(deserializedResponse?.Text);
+        ConsoleUtil.ShowPanelWithMessage($"Server replied: {deserializedResponse?.Text}");
         
-        await stream.WriteAsync(buffer, ct);
         stream.Close();
         client.Close();
     }

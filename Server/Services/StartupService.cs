@@ -17,95 +17,97 @@ public class StartupService : IHostedService
     private readonly ILogger<StartupService> _logger;
     private readonly IConfiguration _config;
     private readonly IOptions<ServerSettings> _serverSettings;
-    private readonly ConnectionsHandler  _connectionsHandler;
     private TcpListener? _server;
+    private readonly MessageHandler _messageHandler;
+    private CancellationTokenSource? _cts; 
 
-    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, ConnectionsHandler connectionsHandler)
+    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, MessageHandler messageHandler)
     {
         _logger = logger;
         _config = config;
         _serverSettings = serverSettings;
-        _connectionsHandler = connectionsHandler;
+        _messageHandler = messageHandler;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
         var localaddr = IPAddress.Parse(_serverSettings.Value.Host);
         _server = new TcpListener(localaddr, _serverSettings.Value.Port);
+        
         _server.Start();
         _logger.LogInformation("Server Started!");
-        await StartListener();
+        
+        _cts = new CancellationTokenSource();
+        
+        _ = Task.Run(() => StartListener(_cts.Token), cancellationToken);
+
+        return Task.CompletedTask;
     }
 
-    private async Task StartListener()
+    private async ValueTask StartListener(CancellationToken ct)
     {
         try
         {
-            while (true)
+            while (!ct.IsCancellationRequested)
             {
                 _logger.LogInformation("Waiting for connection...");
-                var client = await _server.AcceptTcpClientAsync();
+                
+                // Pass CancellationToken to AcceptTcpClientAsync
+                var client = await _server!.AcceptTcpClientAsync(ct);
+                
                 _logger.LogInformation("Connected!");
 
-                var t = new Thread(HandleDevice);
-                t.Start(client);
+                // FIX 2: Use Task.Run instead of new Thread.
+                // FIX 3: Don't await this, let it run in parallel for this specific client.
+                _ = Task.Run(() => HandleDeviceAsync(client, ct), ct);
             }
         }
-        catch (SocketException ex)
+        catch (OperationCanceledException)
         {
-            _logger.LogInformation("SocketException: {0}", ex);
+            _logger.LogInformation("Server Listener stopped.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in Server Listener");
             _server?.Stop();
         }
     }
 
-    private void HandleDevice(object obj)
+    private async Task HandleDeviceAsync(TcpClient client, CancellationToken ct)
     {
-        var client = (TcpClient)obj;
-        var stream = client.GetStream();
-
-        var bytes = new byte[256];
-        
-        try
+        using (client)
+        await using (var stream = client.GetStream())
         {
-            int i;
-            while ((i = stream.Read(bytes, 0, bytes.Length)) != 0)
+            var buffer = new byte[1024]; 
+            
+            try
             {
-                var hex = BitConverter.ToString(bytes);
-                var data = Encoding.ASCII.GetString(bytes, 0, i);
-                _logger.LogInformation("{Data}: Sent {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
-
-                var deserializedData = JsonSerializer.Deserialize<MessageModel>(data);
-                
-                _connectionsHandler.Connections.Add(new ConnectionsHandler.Connection
+                int bytesRead;
+                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, ct)) != 0)
                 {
-                    Id = Guid.NewGuid(),
-                    Port = deserializedData.SourcePort
-                });
-                
-                var message = new MessageModel
-                {
-                    Id = Guid.NewGuid(),
-                    Text = "GOY CHAT CONNECTED",
-                    SourcePort = _serverSettings.Value.Port,
-                    DestinationPort = deserializedData.SourcePort
-                };
-
-                var serializedString = JsonSerializer.Serialize(message);
+                    var data = Encoding.ASCII.GetString(buffer, 0, bytesRead);
                     
-                var reply = Encoding.ASCII.GetBytes(serializedString);
-                stream.WriteAsync(reply, 0, reply.Length);
-                _logger.LogInformation("{Str}: Sent {CurrentManagedThreadId}", serializedString, Environment.CurrentManagedThreadId);
+                    _logger.LogInformation("{Data}: Received on Thread {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
+
+                    await _messageHandler.HandleReceivedMessageAsync(data, Environment.CurrentManagedThreadId, stream);
+                }
             }
-        }
-        catch (Exception ex)
-        {
-             _logger.LogInformation("Exception: {ExMessage}", ex.Message);
-             client.Close();
+            catch (IOException) 
+            {
+                _logger.LogInformation("Client disconnected.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error handling client");
+            }
         }
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken)
     {
-        await Task.CompletedTask;
+        _logger.LogInformation("Stopping Server...");
+        _cts?.Cancel(); 
+        _server?.Stop();
+        return Task.CompletedTask;
     }
 }
