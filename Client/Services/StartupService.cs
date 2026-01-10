@@ -1,65 +1,60 @@
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Client.Managers;
 using Client.Settings;
 using Client.UI;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shared.Models;
 using Shared.Settings;
+using Spectre.Console;
 
 namespace Client.Services;
 
-public class StartupService : IHostedService
+public class StartupService : BackgroundService
 {
-    private readonly IOptions<ServerSettings> _serverSettings;
     private readonly ClientSettings _clientSettings;
+    private readonly ConsoleManager _consoleManager;
+    private readonly TcpConnection _connection;
 
-    public StartupService(IOptions<ServerSettings> serverSettings, ClientSettings clientSettings)
+    public StartupService(ClientSettings clientSettings, ConsoleManager consoleManager, TcpConnection connection)
     {
-        _serverSettings = serverSettings;
         _clientSettings = clientSettings;
+        _consoleManager = consoleManager;
+        _connection = connection;
     }
 
-    public async Task StartAsync(CancellationToken ct)
+    protected override async Task ExecuteAsync(CancellationToken ct)
     {
         LayoutBuilder.BuildStarterPanel();
+        await Task.Yield();
         
-        var client = new TcpClient();
-        await client.ConnectAsync(_serverSettings.Value.Host, _serverSettings.Value.Port, ct);
-        
-        ConsoleUtil.ShowPanelWithMessage($"Connected to server {client.Client.RemoteEndPoint.Serialize()}");
-        
-        var stream = client.GetStream();
-
-        var message = new MessageModel
+        while (!ct.IsCancellationRequested)
         {
-            SourcePort = _clientSettings.Port,
-            DestinationPort = 0,
-            Text = "I am connecting my ending to you"
-        };
-        
-        var serializedMessage = JsonSerializer.Serialize(message);
-        var buffer = Encoding.ASCII.GetBytes(serializedMessage);
-        
-        await stream.WriteAsync(buffer, ct);
-        ConsoleUtil.ShowPanelWithMessage($"Sent message: {serializedMessage}");
-        
-        var readBuffer = new byte[1024];
-        
-        var bytesRead = await stream.ReadAsync(readBuffer, ct);
-        
-        var response = Encoding.ASCII.GetString(readBuffer, 0, bytesRead);
-        var deserializedResponse = JsonSerializer.Deserialize<MessageModel>(response);
-        
-        ConsoleUtil.ShowPanelWithMessage($"Server replied: {deserializedResponse?.Text}");
-        
-        stream.Close();
-        client.Close();
-    }
+            var textToSend = await _consoleManager.ReadInputAsync(ct);
 
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        return Task.CompletedTask;
+            if (string.IsNullOrWhiteSpace(textToSend)) continue;
+
+            var message = new MessageModel
+            {
+                SourcePort = _clientSettings.Port,
+                DestinationPort = 0,
+                Text = textToSend
+            };
+
+            var json = JsonSerializer.Serialize(message);
+            var buffer = Encoding.UTF8.GetBytes(json + "\n");
+
+            try
+            {
+                await _connection.Stream.WriteAsync(buffer, ct);
+                _consoleManager.PrintMe(textToSend);
+            }
+            catch (Exception ex)
+            {
+                _consoleManager.PrintError($"Send Failed: {ex.Message}");
+                break;
+            }
+        }
     }
 }

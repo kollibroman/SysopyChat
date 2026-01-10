@@ -1,5 +1,7 @@
-﻿using Client.Services;
+﻿using Client.Managers;
+using Client.Services;
 using Client.Settings;
+using Client.Workers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -18,9 +20,14 @@ internal class Program
         var host = new HostBuilder()
             .ConfigureServices(services =>
             {
-                services.AddHostedService<StartupService>();
+                services
+                    .AddHostedService<ReceiverWorker>()
+                    .AddHostedService<StartupService>();
 
-                services.AddSingleton<ClientSettings>();
+                services
+                    .AddSingleton<ConsoleManager>()
+                    .AddSingleton<TcpConnection>()
+                    .AddSingleton<ClientSettings>();
                 
                 services.AddOptions<ServerSettings>()
                     .Bind(builder.GetSection("ServerSettings"))

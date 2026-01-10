@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Server.Helpers;
 using Server.Persistence;
 using Server.Persistence.Domain;
 using Shared.Models;
@@ -53,7 +54,25 @@ public class MessageHandler
 
         await context.AddAsync(entity);
         await context.SaveChangesAsync();
-        
-        
+    }
+
+    public async ValueTask SendAvailableDevicesToWorkerAsync(NetworkStream stream)
+    {
+        var openConnections = _connectionService.GetOpenConnections();
+
+        if (openConnections.Count < 2)
+        {
+            _logger.LogInformation("Only one client is connected, returning");
+            return;
+        }
+
+        var message = new MessageModel
+        {
+            SourcePort = 0,
+            DestinationPort = 0,
+            Text = $"\n Available connections: {string.Join("\n", openConnections.Select(x => x.Port))}"
+        };
+
+        await MessageHelper.SerializeAndSendMessageAsync(message, stream, _logger);
     }
 }

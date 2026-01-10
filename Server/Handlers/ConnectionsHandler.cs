@@ -1,3 +1,6 @@
+using System.Threading.Channels;
+using Shared.Models;
+
 namespace Server.Handlers;
 
 public record ConnectionsHandler
@@ -8,5 +11,6 @@ public record ConnectionsHandler
     {
         public required int CurrentThreadId { get; init; }
         public required int Port { get; init; }
+        public required Channel<MessageModel> Channel { get; init; }
     }
 }

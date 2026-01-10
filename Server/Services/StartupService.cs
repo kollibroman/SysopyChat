@@ -15,7 +15,6 @@ namespace Server.Services;
 public class StartupService : IHostedService
 {
     private readonly ILogger<StartupService> _logger;
-    private readonly IConfiguration _config;
     private readonly IOptions<ServerSettings> _serverSettings;
     private TcpListener? _server;
     private readonly MessageHandler _messageHandler;
@@ -24,7 +23,6 @@ public class StartupService : IHostedService
     public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, MessageHandler messageHandler)
     {
         _logger = logger;
-        _config = config;
         _serverSettings = serverSettings;
         _messageHandler = messageHandler;
     }
@@ -51,14 +49,10 @@ public class StartupService : IHostedService
             while (!ct.IsCancellationRequested)
             {
                 _logger.LogInformation("Waiting for connection...");
-                
-                // Pass CancellationToken to AcceptTcpClientAsync
                 var client = await _server!.AcceptTcpClientAsync(ct);
                 
                 _logger.LogInformation("Connected!");
-
-                // FIX 2: Use Task.Run instead of new Thread.
-                // FIX 3: Don't await this, let it run in parallel for this specific client.
+                
                 _ = Task.Run(() => HandleDeviceAsync(client, ct), ct);
             }
         }
@@ -83,13 +77,14 @@ public class StartupService : IHostedService
             try
             {
                 int bytesRead;
-                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, ct)) != 0)
+                while ((bytesRead = await stream.ReadAsync(buffer, ct)) != 0)
                 {
                     var data = Encoding.ASCII.GetString(buffer, 0, bytesRead);
                     
                     _logger.LogInformation("{Data}: Received on Thread {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
 
                     await _messageHandler.HandleReceivedMessageAsync(data, Environment.CurrentManagedThreadId, stream);
+                    await _messageHandler.SendAvailableDevicesToWorkerAsync(stream);
                 }
             }
             catch (IOException) 

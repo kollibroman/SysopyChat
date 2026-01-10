@@ -1,9 +1,11 @@
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Server.Handlers;
+using Server.Helpers;
 using Shared.Models;
 using Shared.Settings;
 
@@ -28,16 +30,25 @@ public class ConnectionService
         {
             if (_connectionsHandler.Connections.Any(x => x.Port == sourcePort))
             {
-                _logger.LogInformation("Client with port exists, returning!");
+                _logger.LogInformation("Client is already connected, returning!");
                 return;
             }
             
             _logger.LogInformation("Client {CurrentThreadId} connected!", currentThreadId);
             
+            var channel = Channel.CreateBounded<MessageModel>(
+                new BoundedChannelOptions(25)
+                {
+                    FullMode = BoundedChannelFullMode.Wait,
+                    SingleReader = true,
+                    SingleWriter = true,
+                });
+            
             _connectionsHandler.Connections.Add(new ConnectionsHandler.Connection
             {
                 CurrentThreadId = currentThreadId,
-                Port = sourcePort
+                Port = sourcePort,
+                Channel = channel
             });
         }
         
@@ -48,11 +59,7 @@ public class ConnectionService
             DestinationPort = sourcePort
         };
 
-        var serializedString = JsonSerializer.Serialize(message);
-        
-        var reply = Encoding.ASCII.GetBytes(serializedString);
-        await stream.WriteAsync(reply);
-        _logger.LogInformation("{Str}: Sent {CurrentManagedThreadId}", serializedString, Environment.CurrentManagedThreadId);
+        await MessageHelper.SerializeAndSendMessageAsync(message, stream, _logger);
     }
 
     public List<ConnectionsHandler.Connection> GetOpenConnections()
