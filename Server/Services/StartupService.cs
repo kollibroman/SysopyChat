@@ -1,13 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.Json;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Server.Handlers;
-using Shared.Models;
+using Server.Helpers;
 using Shared.Settings;
 
 namespace Server.Services;
@@ -18,13 +17,15 @@ public class StartupService : IHostedService
     private readonly IOptions<ServerSettings> _serverSettings;
     private TcpListener? _server;
     private readonly MessageHandler _messageHandler;
-    private CancellationTokenSource? _cts; 
+    private CancellationTokenSource? _cts;
+    private readonly ConnectionService _connectionService;
 
-    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, MessageHandler messageHandler)
+    public StartupService(ILogger<StartupService> logger, IConfiguration config, IOptions<ServerSettings> serverSettings, MessageHandler messageHandler, ConnectionService connectionService)
     {
         _logger = logger;
         _serverSettings = serverSettings;
         _messageHandler = messageHandler;
+        _connectionService = connectionService;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -83,8 +84,7 @@ public class StartupService : IHostedService
                     
                     _logger.LogInformation("{Data}: Received on Thread {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
 
-                    await _messageHandler.HandleReceivedMessageAsync(data, Environment.CurrentManagedThreadId, stream);
-                    await _messageHandler.SendAvailableDevicesToWorkerAsync(stream);
+                    await _messageHandler.HandleReceivedMessageAsync(data, Environment.CurrentManagedThreadId, stream, ct);
                 }
             }
             catch (IOException) 

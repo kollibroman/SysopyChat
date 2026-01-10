@@ -26,19 +26,33 @@ public class StartupService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var destinationPort = 0;
+        
         LayoutBuilder.BuildStarterPanel();
+        _consoleManager.PrintSystem($"Listening on port {_clientSettings.Port}");
+        
         await Task.Yield();
         
         while (!ct.IsCancellationRequested)
         {
             var textToSend = await _consoleManager.ReadInputAsync(ct);
 
-            if (string.IsNullOrWhiteSpace(textToSend)) continue;
+            if (textToSend.Contains("?Connect", StringComparison.CurrentCultureIgnoreCase))
+            {
+                destinationPort = int.Parse(textToSend.Split(' ')[1]);
+                _consoleManager.PrintMe($"[red]Chosen {destinationPort} as message destination[/]");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(textToSend))
+            {
+                continue;
+            }
 
             var message = new MessageModel
             {
                 SourcePort = _clientSettings.Port,
-                DestinationPort = 0,
+                DestinationPort = destinationPort,
                 Text = textToSend
             };
 

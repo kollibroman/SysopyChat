@@ -81,5 +81,5 @@ public class ConsoleManager
         Console.SetCursorPosition(0, Console.CursorTop);
     }
 
-    private void PrintPrompt() => AnsiConsole.Markup("[yellow]>[/] ");
+    private void PrintPrompt() => AnsiConsole.Markup("Type message [yellow]>[/] ");
 }

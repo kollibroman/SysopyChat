@@ -2,7 +2,6 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Server.Helpers;
 using Server.Persistence;
 using Server.Persistence.Domain;
 using Shared.Models;
@@ -14,15 +13,17 @@ public class MessageHandler
     private readonly IDbContextFactory<ChatDbContext>  _dbContextFactory;
     private readonly ConnectionService _connectionService;
     private readonly ILogger<MessageHandler> _logger;
+    private readonly RoutingService _routingService;
 
-    public MessageHandler(IDbContextFactory<ChatDbContext> dbContextFactory, ConnectionService connectionService, ILogger<MessageHandler> logger)
+    public MessageHandler(IDbContextFactory<ChatDbContext> dbContextFactory, ConnectionService connectionService, ILogger<MessageHandler> logger, RoutingService routingService)
     {
         _dbContextFactory = dbContextFactory;
         _connectionService = connectionService;
         _logger = logger;
+        _routingService = routingService;
     }
 
-    public async ValueTask HandleReceivedMessageAsync(string data, int currentThreadId, NetworkStream stream)
+    public async ValueTask HandleReceivedMessageAsync(string data, int currentThreadId, NetworkStream stream, CancellationToken ct)
     {
         var deserializedData = JsonSerializer.Deserialize<MessageModel>(data);
 
@@ -32,11 +33,11 @@ public class MessageHandler
             return;
         }
                 
-        await _connectionService.HandleConnectionAsync(deserializedData.SourcePort, currentThreadId, stream);
+        await _connectionService.HandleConnectionAsync(deserializedData.SourcePort, currentThreadId, stream, ct);
 
         var openConnections = _connectionService.GetOpenConnections();
 
-        if (openConnections.FirstOrDefault(x => x.Port == deserializedData.SourcePort) == null)
+        if (openConnections.FirstOrDefault(x => x.Port == deserializedData.DestinationPort) == null)
         {
             _logger.LogInformation("Couldn't find receiver on port: {Port}", deserializedData.DestinationPort);
             return;
@@ -54,25 +55,7 @@ public class MessageHandler
 
         await context.AddAsync(entity);
         await context.SaveChangesAsync();
-    }
-
-    public async ValueTask SendAvailableDevicesToWorkerAsync(NetworkStream stream)
-    {
-        var openConnections = _connectionService.GetOpenConnections();
-
-        if (openConnections.Count < 2)
-        {
-            _logger.LogInformation("Only one client is connected, returning");
-            return;
-        }
-
-        var message = new MessageModel
-        {
-            SourcePort = 0,
-            DestinationPort = 0,
-            Text = $"\n Available connections: {string.Join("\n", openConnections.Select(x => x.Port))}"
-        };
-
-        await MessageHelper.SerializeAndSendMessageAsync(message, stream, _logger);
+        
+        await _routingService.RouteMessage(deserializedData);
     }
 }

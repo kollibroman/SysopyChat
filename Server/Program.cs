@@ -42,6 +42,7 @@ var host = new HostBuilder()
             configuration.ReadFrom.Configuration(builder));
 
         services
+            .AddSingleton<RoutingService>()
             .AddSingleton<MessageHandler>()
             .AddSingleton<ConnectionService>()
             .AddSingleton<ConnectionsHandler>();
