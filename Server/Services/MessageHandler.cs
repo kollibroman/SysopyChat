@@ -43,7 +43,7 @@ public class MessageHandler
             return;
         }
         
-        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        await using var context = await _dbContextFactory.CreateDbContextAsync(ct);
 
         var entity = new MessageEntity
         {
@@ -53,8 +53,8 @@ public class MessageHandler
             SentAt = DateTime.Now
         };
 
-        await context.AddAsync(entity);
-        await context.SaveChangesAsync();
+        await context.AddAsync(entity, ct);
+        await context.SaveChangesAsync(ct);
         
         await _routingService.RouteMessage(deserializedData);
     }

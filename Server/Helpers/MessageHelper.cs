@@ -12,7 +12,7 @@ public class MessageHelper
     {
         var serializedString = JsonSerializer.Serialize(message);
         
-        var reply = Encoding.ASCII.GetBytes(serializedString + "\n");
+        var reply = Encoding.UTF8.GetBytes(serializedString + "\n");
         await stream.WriteAsync(reply);
         logger.LogInformation("{Str}: Sent {CurrentManagedThreadId}", serializedString, Environment.CurrentManagedThreadId);
     }

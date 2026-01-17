@@ -1,6 +1,4 @@
 using System.Net.Sockets;
-using System.Text;
-using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -61,7 +59,7 @@ public class ConnectionService
             DestinationPort = sourcePort
         };
         
-        _ = Task.Run(() => ProcessIncomingMessagesAsync(channel!, stream, ct));
+        _ = Task.Run(() => ProcessIncomingMessagesAsync(channel!, stream, ct), ct);
 
         await MessageHelper.SerializeAndSendMessageAsync(message, stream, _logger);
         

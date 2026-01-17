@@ -73,21 +73,26 @@ public class StartupService : IHostedService
         using (client)
         await using (var stream = client.GetStream())
         {
-            var buffer = new byte[1024]; 
-            
+            using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+
             try
             {
-                int bytesRead;
-                while ((bytesRead = await stream.ReadAsync(buffer, ct)) != 0)
+                while (!ct.IsCancellationRequested)
                 {
-                    var data = Encoding.ASCII.GetString(buffer, 0, bytesRead);
-                    
-                    _logger.LogInformation("{Data}: Received on Thread {CurrentManagedThreadId}", data, Environment.CurrentManagedThreadId);
+                    var line = await reader.ReadLineAsync(ct);
 
-                    await _messageHandler.HandleReceivedMessageAsync(data, Environment.CurrentManagedThreadId, stream, ct);
+                    if (line is null)
+                    {
+                        _logger.LogInformation("Client disconnected.");
+                        break;
+                    }
+
+                    _logger.LogInformation("{Data}: Received on Thread {CurrentManagedThreadId}", line, Environment.CurrentManagedThreadId);
+
+                    await _messageHandler.HandleReceivedMessageAsync(line, Environment.CurrentManagedThreadId, stream, ct);
                 }
             }
-            catch (IOException) 
+            catch (IOException)
             {
                 _logger.LogInformation("Client disconnected.");
             }
