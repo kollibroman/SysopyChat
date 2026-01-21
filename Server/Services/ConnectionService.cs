@@ -54,7 +54,7 @@ public class ConnectionService
         
         var message = new MessageModel
         {
-            Text = "GOY CHAT CONNECTED",
+            Text = "CHAT CONNECTED",
             SourcePort = _serverSettings.Value.Port,
             DestinationPort = sourcePort
         };
